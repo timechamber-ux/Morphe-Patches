@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file.",
-  "version": "1.10.1",
+  "version": "1.0.0",
   "patches": [
     {
       "name": "Account switcher",
@@ -1297,6 +1297,50 @@
               },
               "isExperimental": false,
               "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Thumbnail Media Artwork",
+      "description": "Shows the video's thumbnail as the media notification artwork, loaded as soon as the video starts.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "com.google.android.youtube",
+          "name": "YouTube",
+          "description": null,
+          "apkFileType": "APK",
+          "formFactor": "MOBILE",
+          "appIconColor": "#FF0033",
+          "signatures": null,
+          "targets": [
+            {
+              "version": "21.30.216",
+              "versionCodes": {
+                "ARM64_V8A": 1561187872,
+                "ARMEABI_V7A": 1561187872,
+                "X86_64": 1561187872,
+                "X86": 1561187872
+              },
+              "isExperimental": false,
+              "minSdk": 29,
+              "description": null
+            },
+            {
+              "version": "21.20.405",
+              "versionCodes": {
+                "ARM64_V8A": 1561173354,
+                "ARMEABI_V7A": 1561173354,
+                "X86_64": 1561173354,
+                "X86": 1561173354
+              },
+              "isExperimental": false,
+              "minSdk": 28,
               "description": null
             }
           ]

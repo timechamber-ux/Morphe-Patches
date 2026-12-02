@@ -57,7 +57,7 @@ Right now, this repo supports **PokeRaid**, **DeFit**, and **Custom Keyboard Des
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v1.10.1](https://github.com/Dan1elTheMan1el/Morphe-Patches/releases/tag/v1.10.1)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;39 patches total
+> **[v1.0.0](https://github.com/timechamber-ux/Morphe-Patches/releases/tag/v1.0.0)**&nbsp;&nbsp;•&nbsp;&nbsp;`main`&nbsp;&nbsp;•&nbsp;&nbsp;40 patches total
 <details>
 <summary>📦 Campfire&nbsp;&nbsp;•&nbsp;&nbsp;7 patches</summary>
 <br>
@@ -170,7 +170,7 @@ Right now, this repo supports **PokeRaid**, **DeFit**, and **Custom Keyboard Des
 </details>
 
 <details>
-<summary>📦 YouTube&nbsp;&nbsp;•&nbsp;&nbsp;1 patch</summary>
+<summary>📦 YouTube&nbsp;&nbsp;•&nbsp;&nbsp;2 patches</summary>
 <br>
 
 **🎯 Supported versions:**
@@ -181,6 +181,7 @@ Right now, this repo supports **PokeRaid**, **DeFit**, and **Custom Keyboard Des
 | 💊&nbsp;Patch | 📜&nbsp;Description | ⚙️&nbsp;Options |
 |----------|----------------|-----------|
 | [Current Frame Media Artwork](#current-frame-media-artwork) | Adds an in-player control that updates the media artwork from the current video frame, including while the screen is off. Long press the button to open the settings. |  |
+| [Thumbnail Media Artwork](#thumbnail-media-artwork) | Shows the video's thumbnail as the media notification artwork, loaded as soon as the video starts. |  |
 
 </details>
 
