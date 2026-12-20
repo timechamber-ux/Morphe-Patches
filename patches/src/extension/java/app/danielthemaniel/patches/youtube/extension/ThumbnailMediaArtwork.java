@@ -62,13 +62,13 @@ public final class ThumbnailMediaArtwork {
     /** true = hue comes from the thumbnail's colours (if it has some), else from the video id. */
     private static final boolean HUE_FROM_THUMBNAIL = true;
     /** 0..1. Panel saturation ends up as 0.8 x this. Higher = more vivid. */
-    private static final float BAR_SATURATION = 0.90f;
+    private static final float BAR_SATURATION = 0.65f;
     /** 0..1. How solid the bars are. Lower = bars blend into the panel better. */
-    private static final float BAR_ALPHA = 0.25f;
+    private static final float BAR_ALPHA = 0.15f;
     /** Mode 1 only: thumbnails with at least this share of saturated pixels keep Android's colour. */
     private static final float COLORFUL_ENOUGH = 0.25f;
     /** Thumbnail may cover at most this share of the square, so the bars always win the vote. */
-    private static final float MAX_THUMB_AREA = 0.49f;
+    private static final float MAX_THUMB_AREA = 0.5625f;
     // -----------------------------------------------------------------------------------
 
     private static final String TAG = "ThumbnailArtwork";
