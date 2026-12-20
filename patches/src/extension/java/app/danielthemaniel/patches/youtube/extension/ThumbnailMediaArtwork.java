@@ -2,6 +2,9 @@ package app.danielthemaniel.patches.youtube.extension;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.os.Handler;
@@ -17,7 +20,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
@@ -45,7 +50,23 @@ public final class ThumbnailMediaArtwork {
     /** true = centre-crop to a square (if your ROM stretches/crops 16:9 badly). */
     private static final boolean CROP_TO_SQUARE = false;
     /** Longest side of the bitmap handed to the system. */
-    private static final int MAX_SIDE = 640;
+    private static final int MAX_SIDE = 512;
+
+    // ---- panel colour (Realme / Android 11 media panel) ---------------------------------
+    // SystemUI builds the panel colour from the artwork with Palette. Black / white / grey
+    // thumbnails always give the same flat grey (64,64,64). For those thumbnails the artwork
+    // is put on a square canvas whose bars have a chosen colour, which becomes the panel colour.
+    // The bars are drawn in nearly the panel colour, so they blend into the panel.
+    /** Master switch. false = artwork is handed over untouched (grey panel for dull thumbnails). */
+    private static final boolean TINT_DULL_THUMBNAILS = true;
+    /** true = hue taken from the thumbnail's own colours when it has some; false = hash of video id. */
+    private static final boolean HUE_FROM_THUMBNAIL = true;
+    /** 0..1. Higher = more vivid panel, but bars start to show against the panel. */
+    private static final float BAR_SATURATION = 0.45f;
+    /** Thumbnails with at least this share of saturated pixels keep Android's own colour. */
+    private static final float COLORFUL_ENOUGH = 0.25f;
+    /** Thumbnail may cover at most this share of the square, so the bars always win the vote. */
+    private static final float MAX_THUMB_AREA = 0.49f;
     // -----------------------------------------------------------------------------------
 
     private static final String TAG = "ThumbnailArtwork";
@@ -77,6 +98,8 @@ public final class ThumbnailMediaArtwork {
     /** Ids for which the high quality step has finished (or definitively failed). */
     private static final Set<String> HIGH_DONE = Collections.synchronizedSet(new HashSet<>());
     private static final Set<String> IN_FLIGHT = Collections.synchronizedSet(new HashSet<>());
+    /** id -> bar colour chosen for it (0 = leave artwork alone). Same colour for both quality steps. */
+    private static final Map<String, Integer> TINT = new ConcurrentHashMap<>();
 
     private static volatile WeakReference<MediaSession> sessionRef = new WeakReference<>(null);
     private static volatile MediaMetadata baseMetadata;
@@ -271,7 +294,7 @@ public final class ThumbnailMediaArtwork {
             try (InputStream in = c.getInputStream()) {
                 Bitmap b = BitmapFactory.decodeStream(in);
                 if (b == null || b.getWidth() < minWidth) return null; // placeholder image
-                return prepare(b);
+                return forPanel(prepare(b), id);
             }
         } catch (Throwable t) {
             return null;
@@ -293,6 +316,96 @@ public final class ThumbnailMediaArtwork {
             b = Bitmap.createScaledBitmap(b, Math.round(b.getWidth() * f), Math.round(b.getHeight() * f), true);
         }
         return b;
+    }
+
+    // =====================================================================================
+    // Panel colour
+    // =====================================================================================
+    private static Bitmap forPanel(Bitmap src, String id) {
+        try {
+            if (!TINT_DULL_THUMBNAILS || CROP_TO_SQUARE) return src;
+            Integer decided = TINT.get(id);
+            if (decided == null) {
+                decided = decideBarColor(src, id);
+                TINT.put(id, decided);
+            }
+            if (decided == 0) return src;
+
+            final int sw = src.getWidth(), sh = src.getHeight();
+            final int side = Math.max(sw, sh);
+            float scale = (float) side / Math.max(sw, sh); // fit inside the square
+            float dw = sw * scale, dh = sh * scale;
+            float share = (dw * dh) / ((float) side * side);
+            if (share > MAX_THUMB_AREA) {
+                float k = (float) Math.sqrt(MAX_THUMB_AREA / share);
+                dw *= k;
+                dh *= k;
+            }
+            Bitmap out = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(out);
+            canvas.drawColor(decided);
+            float left = (side - dw) / 2f, top = (side - dh) / 2f;
+            canvas.drawBitmap(src, null,
+                    new android.graphics.RectF(left, top, left + dw, top + dh),
+                    new Paint(Paint.FILTER_BITMAP_FLAG));
+            return out;
+        } catch (Throwable t) {
+            Log.w(TAG, "forPanel failed", t);
+            return src;
+        }
+    }
+
+    /** 0 = thumbnail is colourful enough; otherwise the ARGB colour for the bars. */
+    private static int decideBarColor(Bitmap src, String id) {
+        final int w = 64;
+        final int h = Math.max(1, Math.round(w * (float) src.getHeight() / src.getWidth()));
+        Bitmap small = Bitmap.createScaledBitmap(src, w, h, true);
+        int[] px = new int[w * h];
+        small.getPixels(px, 0, w, 0, 0, w, h);
+
+        float[] hsv = new float[3];
+        float[] hueWeight = new float[36];
+        int colorful = 0;
+        for (int p : px) {
+            Color.colorToHSV(p, hsv);
+            if (hsv[1] >= 0.35f && hsv[2] >= 0.25f) {
+                colorful++;
+                hueWeight[((int) (hsv[0] / 10f)) % 36] += hsv[1] * hsv[2];
+            }
+        }
+        float share = colorful / (float) px.length;
+        if (share >= COLORFUL_ENOUGH) return 0; // Android finds a real colour by itself
+
+        float hue;
+        if (HUE_FROM_THUMBNAIL && share >= 0.04f) {
+            int best = 0;
+            for (int i = 1; i < 36; i++) if (hueWeight[i] > hueWeight[best]) best = i;
+            hue = best * 10f + 5f;
+        } else {
+            // stable per video: golden-ratio spread over the hue circle
+            int hsh = (id.hashCode() & 0x7fffffff) % 997;
+            hue = (float) (((hsh * 0.61803398875) % 1.0) * 360.0);
+        }
+        // Lightness 0.25 is what SystemUI uses for the panel, so bars are drawn at that lightness.
+        return hslToColor(hue, BAR_SATURATION, 0.25f);
+    }
+
+    private static int hslToColor(float h, float s, float l) {
+        h = ((h % 360f) + 360f) % 360f;
+        float c = (1f - Math.abs(2f * l - 1f)) * s;
+        float hp = h / 60f;
+        float x = c * (1f - Math.abs(hp % 2f - 1f));
+        float r = 0, g = 0, b = 0;
+        switch ((int) hp % 6) {
+            case 0: r = c; g = x; break;
+            case 1: r = x; g = c; break;
+            case 2: g = c; b = x; break;
+            case 3: g = x; b = c; break;
+            case 4: r = x; b = c; break;
+            default: r = c; b = x; break;
+        }
+        float m = l - c / 2f;
+        return Color.rgb(Math.round((r + m) * 255f), Math.round((g + m) * 255f), Math.round((b + m) * 255f));
     }
 
     // =====================================================================================
