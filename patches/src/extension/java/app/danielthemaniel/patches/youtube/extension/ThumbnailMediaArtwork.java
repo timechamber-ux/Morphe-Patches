@@ -53,17 +53,19 @@ public final class ThumbnailMediaArtwork {
     private static final int MAX_SIDE = 512;
 
     // ---- panel colour (Realme / Android 11 media panel) ---------------------------------
-    // SystemUI builds the panel colour from the artwork with Palette. Black / white / grey
-    // thumbnails always give the same flat grey (64,64,64). For those thumbnails the artwork
-    // is put on a square canvas whose bars have a chosen colour, which becomes the panel colour.
-    // The bars are drawn in nearly the panel colour, so they blend into the panel.
-    /** Master switch. false = artwork is handed over untouched (grey panel for dull thumbnails). */
-    private static final boolean TINT_DULL_THUMBNAILS = true;
-    /** true = hue taken from the thumbnail's own colours when it has some; false = hash of video id. */
+    // SystemUI builds the panel colour from the artwork with Palette and then forces the
+    // lightness to 0.25 and keeps 80% of the saturation. The artwork is put on a square canvas
+    // whose bars have a chosen colour; that colour becomes the panel colour. The bars are drawn
+    // semi-transparent in nearly the panel colour, so they blend into the panel.
+    /** 0 = off (artwork untouched), 1 = only thumbnails that look dull, 2 = every video. */
+    private static final int TINT_MODE = 2;
+    /** true = hue comes from the thumbnail's colours (if it has some), else from the video id. */
     private static final boolean HUE_FROM_THUMBNAIL = true;
-    /** 0..1. Higher = more vivid panel, but bars start to show against the panel. */
-    private static final float BAR_SATURATION = 0.45f;
-    /** Thumbnails with at least this share of saturated pixels keep Android's own colour. */
+    /** 0..1. Panel saturation ends up as 0.8 x this. Higher = more vivid. */
+    private static final float BAR_SATURATION = 0.90f;
+    /** 0..1. How solid the bars are. Lower = bars blend into the panel better. */
+    private static final float BAR_ALPHA = 0.25f;
+    /** Mode 1 only: thumbnails with at least this share of saturated pixels keep Android's colour. */
     private static final float COLORFUL_ENOUGH = 0.25f;
     /** Thumbnail may cover at most this share of the square, so the bars always win the vote. */
     private static final float MAX_THUMB_AREA = 0.49f;
@@ -323,7 +325,7 @@ public final class ThumbnailMediaArtwork {
     // =====================================================================================
     private static Bitmap forPanel(Bitmap src, String id) {
         try {
-            if (!TINT_DULL_THUMBNAILS || CROP_TO_SQUARE) return src;
+            if (TINT_MODE == 0 || CROP_TO_SQUARE) return src;
             Integer decided = TINT.get(id);
             if (decided == null) {
                 decided = decideBarColor(src, id);
@@ -374,7 +376,7 @@ public final class ThumbnailMediaArtwork {
             }
         }
         float share = colorful / (float) px.length;
-        if (share >= COLORFUL_ENOUGH) return 0; // Android finds a real colour by itself
+        if (TINT_MODE == 1 && share >= COLORFUL_ENOUGH) return 0; // let Android pick
 
         float hue;
         if (HUE_FROM_THUMBNAIL && share >= 0.04f) {
@@ -382,12 +384,14 @@ public final class ThumbnailMediaArtwork {
             for (int i = 1; i < 36; i++) if (hueWeight[i] > hueWeight[best]) best = i;
             hue = best * 10f + 5f;
         } else {
-            // stable per video: golden-ratio spread over the hue circle
+            // stable per video: spread over the whole hue circle
             int hsh = (id.hashCode() & 0x7fffffff) % 997;
             hue = (float) (((hsh * 0.61803398875) % 1.0) * 360.0);
         }
         // Lightness 0.25 is what SystemUI uses for the panel, so bars are drawn at that lightness.
-        return hslToColor(hue, BAR_SATURATION, 0.25f);
+        int rgb = hslToColor(hue, BAR_SATURATION, 0.25f);
+        int a = Math.round(Math.max(0f, Math.min(1f, BAR_ALPHA)) * 255f);
+        return (a << 24) | (rgb & 0x00ffffff);
     }
 
     private static int hslToColor(float h, float s, float l) {
