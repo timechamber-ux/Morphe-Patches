@@ -5,8 +5,8 @@ import app.morphe.patcher.patch.resourceFile
 
 /**
  * Replaces the previous / next / play / pause icons of the YouTube media notification with the
- * image files in  youtube/notification_icons/  (inside the patches' resources folder, next to
- * the existing defit/ and pokegenie/ folders).
+ * image files in  defit/youtube/notification_icons/  (inside the patches' resources folder:
+ * patches/src/main/resources/defit/youtube/notification_icons/).
  *
  * Same method YouTube uses: image files in res/drawable-<density>/. File names:
  *   <density>__<drawable name>.png     e.g. xxhdpi__quantum_ic_skip_next_white_36.png
@@ -18,10 +18,13 @@ import app.morphe.patcher.patch.resourceFile
  */
 private object NotificationIconFiles
 
-private fun readIconFile(name: String): ByteArray? =
-    NotificationIconFiles::class.java.classLoader
-        ?.getResourceAsStream("youtube/notification_icons/$name")
+/** Same lookup style the defit / pokegenie patches use for their bundled files. */
+private fun readIconFile(name: String): ByteArray? {
+    val path = "defit/youtube/notification_icons/$name"
+    val owner = NotificationIconFiles::class.java
+    return (owner.getResourceAsStream("/$path") ?: owner.classLoader?.getResourceAsStream(path))
         ?.use { it.readBytes() }
+}
 
 private val ICON_DENSITIES = listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")
 
@@ -47,6 +50,17 @@ val notificationMediaIconsPatch = bytecodePatch(
     compatibleWith(COMPATIBILITY_YOUTUBE)
 
     execute {
+        // Diagnostics: can this bundle load loose files at all, and from which file?
+        try {
+            val owner = NotificationIconFiles::class.java
+            val control = owner.getResourceAsStream("/defit/login_tutorial/tutorial.css") != null
+            println("Notification icons: other patches' bundled files readable = $control")
+            println("Notification icons: bundle = ${owner.protectionDomain?.codeSource?.location}")
+            println("Notification icons: folder visible = ${owner.getResource("/defit/youtube/notification_icons/") != null}")
+        } catch (e: Exception) {
+            println("Notification icons: diagnostics failed: ${e.message}")
+        }
+
         for (name in ICON_NAMES) {
             for (density in ICON_DENSITIES) {
                 val file = "${density}__$name.png"
